@@ -1,10 +1,16 @@
 import numpy as np
 import pytest
 import rasterio
+import rasterio.transform
+import rasterio.warp
 from rasterio.crs import CRS
 from rasterio.transform import from_origin
 
-from thermpy.raster_utilities import read_raster_band, write_raster_band
+from thermpy.raster_utilities import (
+    read_raster_band,
+    read_raster_band_like,
+    write_raster_band,
+)
 
 
 def make_raster(path, bands, nodata=None, crs="EPSG:32615", dtype="float32"):
@@ -115,3 +121,96 @@ def test_write_from_multiband_integer_source(tmp_path):
     with rasterio.open(out) as dst:
         assert dst.count == 1
         assert dst.dtypes == ("float32",)
+
+
+# --- read_raster_band_like ---
+
+
+def test_like_same_grid_returns_same_values(tmp_path):
+    ref, other = tmp_path / "ref.tif", tmp_path / "other.tif"
+    make_raster(ref, [np.ones((3, 4))])
+    data = np.arange(12, dtype=float).reshape(3, 4)
+    make_raster(other, [data])
+    result = read_raster_band_like(other, read_raster_band(ref).profile)
+    np.testing.assert_allclose(result, data)
+
+
+def test_like_resamples_coarser_source_onto_finer_grid(tmp_path):
+    ref, other = tmp_path / "ref.tif", tmp_path / "other.tif"
+    make_raster(ref, [np.ones((4, 4))])  # 30 m cells
+    coarse = np.array([[1.0, 2.0], [3.0, 4.0]])
+    write_coarse(other, coarse, cell=60)  # same extent, 60 m cells
+    result = read_raster_band_like(other, read_raster_band(ref).profile)
+    assert result.shape == (4, 4)
+    expected = np.kron(coarse, np.ones((2, 2)))
+    np.testing.assert_allclose(result, expected)
+
+
+def test_like_cells_outside_source_extent_are_nan(tmp_path):
+    ref, other = tmp_path / "ref.tif", tmp_path / "other.tif"
+    make_raster(ref, [np.ones((4, 4))])
+    write_coarse(other, np.full((1, 2), 7.0), cell=60)  # covers only the top half
+    result = read_raster_band_like(other, read_raster_band(ref).profile)
+    np.testing.assert_allclose(result[:2], 7.0)
+    assert np.isnan(result[2:]).all()
+
+
+def test_like_source_nodata_is_nan(tmp_path):
+    ref, other = tmp_path / "ref.tif", tmp_path / "other.tif"
+    make_raster(ref, [np.ones((3, 4))])
+    data = np.full((3, 4), 5.0)
+    data[1, 2] = -9999.0
+    make_raster(other, [data], nodata=-9999.0)
+    result = read_raster_band_like(other, read_raster_band(ref).profile)
+    assert np.isnan(result[1, 2])
+    assert np.count_nonzero(np.isnan(result)) == 1
+
+
+def test_like_reprojects_from_a_different_crs(tmp_path):
+    ref, other = tmp_path / "ref.tif", tmp_path / "other.tif"
+    make_raster(ref, [np.ones((5, 5))], crs="EPSG:32615")
+    # same ground area, but the source is in geographic coordinates
+    with rasterio.open(ref) as src:
+        bounds = rasterio.warp.transform_bounds(src.crs, "EPSG:4326", *src.bounds)
+    transform = rasterio.transform.from_bounds(*bounds, 20, 20)
+    with rasterio.open(
+        other,
+        "w",
+        driver="GTiff",
+        height=20,
+        width=20,
+        count=1,
+        dtype="float32",
+        crs="EPSG:4326",
+        transform=transform,
+    ) as dst:
+        dst.write(np.full((20, 20), 0.95, dtype="float32"), 1)
+    result = read_raster_band_like(other, read_raster_band(ref).profile)
+    assert result.shape == (5, 5)
+    # the edges of a reprojected extent may miss by a cell, the interior must be filled
+    np.testing.assert_allclose(result[1:-1, 1:-1], 0.95, rtol=1e-6)
+
+
+def test_like_band_index_selects_band_and_validates(tmp_path):
+    ref, other = tmp_path / "ref.tif", tmp_path / "other.tif"
+    make_raster(ref, [np.ones((3, 4))])
+    make_raster(other, [np.full((3, 4), 1.0), np.full((3, 4), 2.0)])
+    profile = read_raster_band(ref).profile
+    np.testing.assert_allclose(read_raster_band_like(other, profile, band_index=1), 2.0)
+    with pytest.raises(IndexError, match="out of range"):
+        read_raster_band_like(other, profile, band_index=2)
+
+
+def write_coarse(path, data, cell):
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        height=data.shape[0],
+        width=data.shape[1],
+        count=1,
+        dtype="float32",
+        crs="EPSG:32615",
+        transform=from_origin(500000, 4600000, cell, cell),
+    ) as dst:
+        dst.write(data.astype("float32"), 1)

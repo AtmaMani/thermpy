@@ -1,6 +1,8 @@
 import numpy as np
 import pytest
 import rasterio
+import rasterio.transform
+import rasterio.warp
 from rasterio.crs import CRS
 from rasterio.transform import from_origin
 
@@ -231,3 +233,189 @@ def test_img_lut_for_different_band_raises(tmp_path):
     write_radiance_raster(src, [radiance_of(np.full((2, 2), 270.0))])
     with pytest.raises(ValueError, match="LUT was built"):
         img_radiance_to_temperature(src, tmp_path / "temp.tif", rad2temp_lut=lut)
+
+
+# --- emissivity correction ---
+
+
+def test_scalar_emissivity_gives_kinetic_temperature():
+    emissivity = 0.95
+    kinetic = 280.0
+    measured = band_radiance(kinetic) * emissivity
+    assert radiance_to_temperature(measured, emissivity=emissivity) == pytest.approx(
+        kinetic, abs=0.01
+    )
+    # without correction, the radiant temperature is biased low
+    assert radiance_to_temperature(measured) < kinetic - 1
+
+
+def test_emissivity_one_matches_no_emissivity():
+    measured = band_radiance(275.0)
+    assert radiance_to_temperature(measured, emissivity=1.0) == pytest.approx(
+        radiance_to_temperature(measured), abs=1e-12
+    )
+
+
+def test_vector_radiance_with_scalar_emissivity():
+    kinetic = np.array([260.0, 270.0, 285.0])
+    measured = radiance_of(kinetic) * 0.9
+    result = radiance_to_temperature(measured, emissivity=0.9)
+    np.testing.assert_allclose(result, kinetic, atol=0.01)
+
+
+def test_vector_radiance_with_vector_emissivity():
+    kinetic = np.array([260.0, 270.0, 285.0])
+    emissivity = np.array([0.98, 0.9, 0.85])
+    measured = radiance_of(kinetic) * emissivity
+    result = radiance_to_temperature(measured, emissivity=emissivity)
+    np.testing.assert_allclose(result, kinetic, atol=0.01)
+
+
+def test_2d_radiance_with_per_pixel_emissivity():
+    kinetic = np.array([[260.0, 270.0], [280.0, 290.0]])
+    emissivity = np.array([[0.98, 0.9], [0.95, 0.85]])
+    result = radiance_to_temperature(radiance_of(kinetic) * emissivity, emissivity=emissivity)
+    np.testing.assert_allclose(result, kinetic, atol=0.01)
+
+
+def test_invalid_emissivity_gives_nan_temperature():
+    measured = radiance_of(np.full(3, 270.0))
+    result = radiance_to_temperature(measured, emissivity=np.array([1.0, 0.0, np.nan]))
+    assert result[0] == pytest.approx(270.0, abs=0.01)
+    assert np.isnan(result[1]) and np.isnan(result[2])
+
+
+def test_incompatible_emissivity_shape_raises():
+    with pytest.raises(ValueError, match="broadcast"):
+        radiance_to_temperature(np.ones((3, 4)), emissivity=np.ones((4, 3)))
+
+
+def write_emissivity_raster(path, data, transform, crs="EPSG:4326", nodata=None):
+    data = np.asarray(data, dtype="float32")
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        height=data.shape[0],
+        width=data.shape[1],
+        count=1,
+        dtype="float32",
+        crs=crs,
+        transform=transform,
+        nodata=nodata,
+    ) as dst:
+        dst.write(data, 1)
+
+
+def test_img_applies_emissivity_raster_on_the_same_grid(tmp_path):
+    kinetic = np.array([[260.0, 270.0], [280.0, 290.0]])
+    emissivity = np.array([[0.98, 0.9], [0.95, 0.85]])
+    src, emis, out = tmp_path / "rad.tif", tmp_path / "emis.tif", tmp_path / "temp.tif"
+    write_radiance_raster(src, [radiance_of(kinetic) * emissivity])
+    write_emissivity_raster(emis, emissivity, IMG_TRANSFORM)
+
+    img_radiance_to_temperature(src, out, emissivity_path=emis)
+
+    with rasterio.open(out) as dst:
+        np.testing.assert_allclose(dst.read(1), kinetic, atol=0.01)
+
+
+def test_img_resamples_emissivity_from_a_coarser_grid(tmp_path):
+    # emissivity cells are twice the size of the radiance cells, over the same extent
+    emissivity_coarse = np.array([[0.98, 0.9]])
+    emissivity_fine = np.kron(emissivity_coarse, np.ones((2, 2)))
+    kinetic = np.full((2, 4), 280.0)
+    src, emis, out = tmp_path / "rad.tif", tmp_path / "emis.tif", tmp_path / "temp.tif"
+    write_radiance_raster(src, [radiance_of(kinetic) * emissivity_fine])
+    coarse_transform = from_origin(-92.5, 42.5, 0.002, 0.002)
+    write_emissivity_raster(emis, emissivity_coarse, coarse_transform)
+
+    img_radiance_to_temperature(src, out, emissivity_path=emis)
+
+    with rasterio.open(out) as dst, rasterio.open(src) as rad:
+        assert dst.transform == rad.transform
+        assert dst.shape == rad.shape
+        np.testing.assert_allclose(dst.read(1), kinetic, atol=0.01)
+
+
+def test_img_emissivity_in_another_crs_is_reprojected(tmp_path):
+    kinetic = np.full((8, 8), 280.0)
+    src, emis, out = tmp_path / "rad.tif", tmp_path / "emis.tif", tmp_path / "temp.tif"
+    write_radiance_raster(src, [radiance_of(kinetic) * 0.9], crs="EPSG:32615")
+    with rasterio.open(src) as rad:
+        bounds = rasterio.warp.transform_bounds(rad.crs, "EPSG:4326", *rad.bounds)
+    write_emissivity_raster(
+        emis,
+        np.full((16, 16), 0.9),
+        rasterio.transform.from_bounds(*bounds, 16, 16),
+        crs="EPSG:4326",
+    )
+    img_radiance_to_temperature(src, out, emissivity_path=emis)
+    with rasterio.open(out) as dst:
+        values = dst.read(1)
+    np.testing.assert_allclose(values[1:-1, 1:-1], 280.0, atol=0.01)
+
+
+def test_img_emissivity_nodata_and_gaps_become_nan(tmp_path):
+    kinetic = np.full((2, 3), 270.0)
+    emissivity = np.array([[0.9, -9999.0, 0.9], [0.9, 0.9, 0.0]])
+    src, emis, out = tmp_path / "rad.tif", tmp_path / "emis.tif", tmp_path / "temp.tif"
+    write_radiance_raster(src, [radiance_of(kinetic) * 0.9])
+    write_emissivity_raster(emis, emissivity, IMG_TRANSFORM, nodata=-9999.0)
+
+    img_radiance_to_temperature(src, out, emissivity_path=emis)
+
+    with rasterio.open(out) as dst:
+        values = dst.read(1)
+    assert np.isnan(values[0, 1])  # emissivity nodata
+    assert np.isnan(values[1, 2])  # zero emissivity
+    assert np.count_nonzero(np.isnan(values)) == 2
+    assert values[0, 0] == pytest.approx(270.0, abs=0.01)
+
+
+def test_img_emissivity_covering_part_of_the_radiance_leaves_nan_elsewhere(tmp_path):
+    kinetic = np.full((4, 4), 270.0)
+    src, emis, out = tmp_path / "rad.tif", tmp_path / "emis.tif", tmp_path / "temp.tif"
+    write_radiance_raster(src, [radiance_of(kinetic) * 0.9])
+    write_emissivity_raster(emis, np.full((2, 4), 0.9), IMG_TRANSFORM)  # top half only
+
+    img_radiance_to_temperature(src, out, emissivity_path=emis)
+
+    with rasterio.open(out) as dst:
+        values = dst.read(1)
+    np.testing.assert_allclose(values[:2], 270.0, atol=0.01)
+    assert np.isnan(values[2:]).all()
+
+
+def test_img_emissivity_without_overlap_raises(tmp_path):
+    src, emis = tmp_path / "rad.tif", tmp_path / "emis.tif"
+    write_radiance_raster(src, [radiance_of(np.full((2, 2), 270.0))])
+    far_away = from_origin(10.0, 10.0, 0.001, 0.001)
+    write_emissivity_raster(emis, np.full((2, 2), 0.9), far_away)
+    with pytest.raises(ValueError, match="no valid values"):
+        img_radiance_to_temperature(src, tmp_path / "temp.tif", emissivity_path=emis)
+    assert not (tmp_path / "temp.tif").exists()
+
+
+def test_img_emissivity_band_index(tmp_path):
+    src, emis, out = tmp_path / "rad.tif", tmp_path / "emis.tif", tmp_path / "temp.tif"
+    write_radiance_raster(src, [radiance_of(np.full((2, 2), 270.0)) * 0.9])
+    with rasterio.open(
+        emis,
+        "w",
+        driver="GTiff",
+        height=2,
+        width=2,
+        count=2,
+        dtype="float32",
+        crs="EPSG:4326",
+        transform=IMG_TRANSFORM,
+    ) as dst:
+        dst.write(np.full((2, 2), 0.5, dtype="float32"), 1)
+        dst.write(np.full((2, 2), 0.9, dtype="float32"), 2)
+
+    img_radiance_to_temperature(src, out, emissivity_path=emis, emissivity_band_index=1)
+    with rasterio.open(out) as dst:
+        np.testing.assert_allclose(dst.read(1), 270.0, atol=0.01)
+    with pytest.raises(IndexError):
+        img_radiance_to_temperature(src, out, emissivity_path=emis, emissivity_band_index=2)

@@ -2,6 +2,7 @@
 
 from thermpy import (
     constants,
+    emissivity,
     radiance_to_temperature,
     radiance_utilities,
     raster_utilities,
@@ -9,6 +10,7 @@ from thermpy import (
 
 __all__ = [
     "constants",
+    "emissivity",
     "radiance_to_temperature",
     "radiance_utilities",
     "raster_utilities",
