@@ -1,8 +1,18 @@
 """Thermpy library."""
 
-from thermpy import constants, planck_invert, radiance_utilities, raster_utilities
+from thermpy import (
+    constants,
+    radiance_to_temperature,
+    radiance_utilities,
+    raster_utilities,
+)
 
-__all__ = ["constants", "planck_invert", "radiance_utilities", "raster_utilities"]
+__all__ = [
+    "constants",
+    "radiance_to_temperature",
+    "radiance_utilities",
+    "raster_utilities",
+]
 
 
 def main() -> None:

@@ -1,5 +1,7 @@
 import marimo
 
+from thermpy import radiance_to_temperature
+
 __generated_with = "0.25.2"
 app = marimo.App(width="medium")
 
@@ -25,9 +27,9 @@ def _():
     import numpy as np
     import plotly.express as px
 
-    from thermpy import constants, defaults, planck_invert, radiance_utilities
+    from thermpy import constants, defaults, radiance_utilities
 
-    return constants, defaults, mo, np, planck_invert, px, radiance_utilities
+    return constants, defaults, mo, np, radiance_to_temperature, px, radiance_utilities
 
 
 @app.cell(hide_code=True)
