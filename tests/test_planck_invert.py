@@ -1,8 +1,11 @@
 import numpy as np
 import pytest
+import rasterio
+from rasterio.crs import CRS
+from rasterio.transform import from_origin
 
 from thermpy.defaults import DEFAULT_LWIR_BAND, TEMPERATURE_BAND
-from thermpy.planck_invert import radiance_to_temperature
+from thermpy.planck_invert import img_radiance_to_temperature, radiance_to_temperature
 from thermpy.radiance_utilities import blackbody_spectral_radiance, build_rad2temp_lut
 
 
@@ -97,3 +100,131 @@ def test_lut_for_different_band_raises_value_error():
             wavelength_band=DEFAULT_LWIR_BAND,
             rad2temp_lut=lut,
         )
+
+
+# --- img_radiance_to_temperature ---
+
+IMG_TRANSFORM = from_origin(-92.5, 42.5, 0.001, 0.001)
+
+
+def write_radiance_raster(path, bands, crs="EPSG:4326", nodata=None):
+    bands = np.asarray(bands, dtype="float32")
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        height=bands.shape[1],
+        width=bands.shape[2],
+        count=bands.shape[0],
+        dtype="float32",
+        crs=crs,
+        transform=IMG_TRANSFORM,
+        nodata=nodata,
+    ) as dst:
+        dst.write(bands)
+
+
+def radiance_of(temperatures):
+    return np.vectorize(band_radiance)(np.asarray(temperatures, dtype=float))
+
+
+def test_img_converts_radiance_to_temperature(tmp_path):
+    temperatures = np.array([[255.0, 265.0, 275.0], [280.0, 288.0, 292.0]])
+    src, out = tmp_path / "rad.tif", tmp_path / "temp.tif"
+    write_radiance_raster(src, [radiance_of(temperatures)])
+
+    result = img_radiance_to_temperature(src, out)
+
+    assert result == out
+    with rasterio.open(out) as dst:
+        assert dst.dtypes == ("float32",)
+        np.testing.assert_allclose(dst.read(1), temperatures, atol=0.01)
+
+
+def test_img_preserves_crs_and_grid(tmp_path):
+    src, out = tmp_path / "rad.tif", tmp_path / "temp.tif"
+    write_radiance_raster(src, [radiance_of(np.full((4, 5), 280.0))], crs="EPSG:32615")
+
+    img_radiance_to_temperature(src, out)
+
+    with rasterio.open(src) as a, rasterio.open(out) as b:
+        assert b.crs == a.crs == CRS.from_epsg(32615)
+        assert b.transform == a.transform
+        assert (b.height, b.width) == (a.height, a.width)
+        assert b.bounds == a.bounds
+
+
+def test_img_band_index_defaults_to_first_band(tmp_path):
+    src, out = tmp_path / "rad.tif", tmp_path / "temp.tif"
+    write_radiance_raster(
+        src, [radiance_of(np.full((2, 2), 270.0)), radiance_of(np.full((2, 2), 290.0))]
+    )
+    img_radiance_to_temperature(src, out)
+    with rasterio.open(out) as dst:
+        np.testing.assert_allclose(dst.read(1), 270.0, atol=0.01)
+
+
+def test_img_selects_band_by_index(tmp_path):
+    src, out = tmp_path / "rad.tif", tmp_path / "temp.tif"
+    write_radiance_raster(
+        src, [radiance_of(np.full((2, 2), 270.0)), radiance_of(np.full((2, 2), 290.0))]
+    )
+    img_radiance_to_temperature(src, out, band_index=1)
+    with rasterio.open(out) as dst:
+        assert dst.count == 1
+        np.testing.assert_allclose(dst.read(1), 290.0, atol=0.01)
+
+
+def test_img_invalid_band_index_raises(tmp_path):
+    src = tmp_path / "rad.tif"
+    write_radiance_raster(src, [radiance_of(np.full((2, 2), 270.0))])
+    with pytest.raises(IndexError):
+        img_radiance_to_temperature(src, tmp_path / "temp.tif", band_index=1)
+    assert not (tmp_path / "temp.tif").exists()
+
+
+def test_img_nodata_and_out_of_range_cells_are_nan(tmp_path):
+    src, out = tmp_path / "rad.tif", tmp_path / "temp.tif"
+    radiance = radiance_of([[270.0, 270.0, 270.0, 270.0]])
+    radiance[0, 1] = -9999.0  # nodata
+    radiance[0, 2] = radiance_of(350.0)  # hotter than the default table
+    write_radiance_raster(src, [radiance], nodata=-9999.0)
+
+    img_radiance_to_temperature(src, out)
+
+    with rasterio.open(out) as dst:
+        values = dst.read(1)
+        assert values[0, 0] == pytest.approx(270.0, abs=0.01)
+        assert np.isnan(values[0, 1])
+        assert np.isnan(values[0, 2])
+        assert values[0, 3] == pytest.approx(270.0, abs=0.01)
+        assert np.isnan(dst.nodata)
+
+
+def test_img_unflagged_fill_values_become_nan(tmp_path):
+    src, out = tmp_path / "rad.tif", tmp_path / "temp.tif"
+    radiance = radiance_of(np.full((2, 2), 270.0))
+    radiance[1, 1] = -8388608.0
+    write_radiance_raster(src, [radiance])
+    img_radiance_to_temperature(src, out)
+    with rasterio.open(out) as dst:
+        assert np.isnan(dst.read(1)[1, 1])
+
+
+def test_img_uses_custom_band_and_lut(tmp_path):
+    band = (8.0, 14.0)
+    lut = build_rad2temp_lut(band, (250.0, 350.0))
+    src, out = tmp_path / "rad.tif", tmp_path / "temp.tif"
+    radiance = np.full((2, 2), band_radiance(320.0, band))
+    write_radiance_raster(src, [radiance])
+    img_radiance_to_temperature(src, out, wavelength_band=band, rad2temp_lut=lut)
+    with rasterio.open(out) as dst:
+        np.testing.assert_allclose(dst.read(1), 320.0, atol=0.01)
+
+
+def test_img_lut_for_different_band_raises(tmp_path):
+    lut = build_rad2temp_lut((8.0, 14.0), (250.0, 350.0))
+    src = tmp_path / "rad.tif"
+    write_radiance_raster(src, [radiance_of(np.full((2, 2), 270.0))])
+    with pytest.raises(ValueError, match="LUT was built"):
+        img_radiance_to_temperature(src, tmp_path / "temp.tif", rad2temp_lut=lut)

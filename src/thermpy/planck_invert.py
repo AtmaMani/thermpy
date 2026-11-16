@@ -4,6 +4,8 @@ given bandwidth of the camera's bands. Then we use this as a look up table
 to find the temperature for a measured radiance. Hence, Planck's inversion.
 """
 
+from pathlib import Path
+
 import numpy as np
 
 from thermpy.defaults import DEFAULT_LWIR_BAND, TEMPERATURE_BAND
@@ -11,6 +13,7 @@ from thermpy.radiance_utilities import (
     Rad2TempLUT,
     build_rad2temp_lut,
 )
+from thermpy.raster_utilities import read_raster_band, write_raster_band
 
 
 def radiance_to_temperature(
@@ -64,3 +67,44 @@ def radiance_to_temperature(
         left=np.nan,  # return NaN if below
         right=np.nan,  # return NaN if above
     )
+
+
+def img_radiance_to_temperature(
+    input_path: str | Path,
+    output_path: str | Path,
+    band_index: int = 0,
+    wavelength_band: tuple[float, float] = DEFAULT_LWIR_BAND,
+    rad2temp_lut: Rad2TempLUT | None = None,
+) -> Path:
+    """
+    Convert a radiance raster to a temperature raster by inverting Planck's law.
+
+    One band of the input is converted. The output is a single-band float32 GeoTIFF on the same grid as the input,
+    with the same spatial reference, extent and cell size. Temperature is in kelvin. Cells that are nodata in the
+    input, and cells whose radiance falls outside the look up table, are NaN, which is also the output's nodata value.
+
+    Parameters
+    ----------
+    input_path : radiance raster in W/m^2/sr for the given wavelength band. Any format readable by GDAL.
+    output_path : where to write the temperature GeoTIFF
+    band_index : 0-based index of the band holding radiance
+    wavelength_band : tuple of start and end wavelengths in micrometers of the sensor that recorded the radiance
+    rad2temp_lut : optional lookup table for inversion. See radiance_to_temperature().
+
+    Returns
+    -------
+    Path
+        The path of the written temperature raster.
+
+    Raises
+    ------
+    IndexError
+        If band_index is not a band of the input raster.
+    ValueError
+        If rad2temp_lut was built for a different wavelength_band.
+    """
+    band = read_raster_band(input_path, band_index)
+    temperature = radiance_to_temperature(
+        band.data, wavelength_band=wavelength_band, rad2temp_lut=rad2temp_lut
+    )
+    return write_raster_band(output_path, np.asarray(temperature), band.profile)
