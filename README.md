@@ -9,3 +9,10 @@ In thermal remote sensing, sensors such as infrared cameras don't capture temper
 
 You can use this library `thermpy` to convert a list of radiance values to temperatures. You can also provide it a path to an image file and conver the entire image from radiance values to temperatures.
 
+
+## Running the notebooks
+You can run the marimo notebooks (similar to Jupyter notebooks) to see examples and test the library.
+
+```bash
+uv run marimo edit notebooks/
+```
