@@ -21,7 +21,7 @@ def correct_radiance_for_emissivity(
     scalar, 1D vector and N-D array works: for example one emissivity for an entire image, or a per-pixel emissivity
     raster read with raster_utilities.read_raster_band(). No atmospheric or sky-reflected terms are considered.
 
-    Emissivity that is not physically valid, that is NaN, not greater than 0 or greater than 1, gives NaN radiance
+    Emissivity that is not physically valid, that is NaN, less than or equal to 0, or greater than 1, gives NaN radiance
     rather than a misleading value. This is how nodata in an emissivity raster, or unclassified cells, propagate.
 
     Parameters
