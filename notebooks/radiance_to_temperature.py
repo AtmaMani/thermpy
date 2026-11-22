@@ -1,7 +1,5 @@
 import marimo
 
-from thermpy import radiance_to_temperature
-
 __generated_with = "0.25.2"
 app = marimo.App(width="medium")
 
@@ -17,7 +15,7 @@ def _(mo):
     1. Compute the radiance a blackbody would emit in the sensor's band for a fine ladder of temperatures. This forms a **look up table (LUT)** of temperature vs. radiance.
     2. For a measured radiance, **interpolate** the LUT to find the temperature.
 
-    This notebook walks through that workflow using `thermpy.radiance_utilities` and `thermpy.planck_invert`. All units are SI: wavelengths in $\mu m$, temperature in $K$ and band-integrated radiance in $W/m^2/sr$.
+    This notebook walks through that workflow using `thermpy.radiance_utilities` and `thermpy.radiance_to_temperature`. All units are SI: wavelengths in $\mu m$, temperature in $K$ and band-integrated radiance in $W/m^2/sr$.
     """)
 
 
@@ -28,8 +26,9 @@ def _():
     import plotly.express as px
 
     from thermpy import constants, defaults, radiance_utilities
+    from thermpy.radiance_to_temperature import radiance_to_temperature
 
-    return constants, defaults, mo, np, radiance_to_temperature, px, radiance_utilities
+    return constants, defaults, mo, np, px, radiance_to_temperature, radiance_utilities
 
 
 @app.cell(hide_code=True)
@@ -77,8 +76,8 @@ def _(mo):
 
 
 @app.cell
-def _(band, planck_invert, radiance_293):
-    planck_invert.radiance_to_temperature(radiance_293, wavelength_band=band)
+def _(band, radiance_293, radiance_to_temperature):
+    radiance_to_temperature(radiance_293, wavelength_band=band)
 
 
 @app.cell(hide_code=True)
@@ -140,15 +139,15 @@ def _(mo):
 
 
 @app.cell
-def _(band, lut, planck_invert):
+def _(band, lut, radiance_to_temperature):
     # convert a scalar radiance value to temperature
-    planck_invert.radiance_to_temperature(30.0, wavelength_band=band, rad2temp_lut=lut)
+    radiance_to_temperature(30.0, wavelength_band=band, rad2temp_lut=lut)
 
 
 @app.cell
-def _(band, lut, planck_invert):
+def _(band, lut, radiance_to_temperature):
     # convert an 1D array of radiance value to temperature
-    planck_invert.radiance_to_temperature([35.0, 38.0], wavelength_band=band, rad2temp_lut=lut)
+    radiance_to_temperature([35.0, 38.0], wavelength_band=band, rad2temp_lut=lut)
 
 
 @app.cell(hide_code=True)
@@ -178,8 +177,8 @@ def _(band, np, radiance_utilities):
 
 
 @app.cell
-def _(band, lut, planck_invert, radiance_image):
-    temperature_image = planck_invert.radiance_to_temperature(
+def _(band, lut, radiance_image, radiance_to_temperature):
+    temperature_image = radiance_to_temperature(
         radiance_image, wavelength_band=band, rad2temp_lut=lut
     )
     print("Temperature image shape:", temperature_image.shape)
@@ -228,9 +227,9 @@ def _(mo):
 
 
 @app.cell
-def _(band, lut, planck_invert, radiance_utilities):
+def _(band, lut, radiance_to_temperature, radiance_utilities):
     _warm = radiance_utilities.blackbody_spectral_radiance(*band, temperature_k=300)
-    planck_invert.radiance_to_temperature(_warm, wavelength_band=band, rad2temp_lut=lut)
+    radiance_to_temperature(_warm, wavelength_band=band, rad2temp_lut=lut)
 
 
 @app.cell(hide_code=True)
@@ -243,15 +242,13 @@ def _(mo):
 
 
 @app.cell
-def _(planck_invert, radiance_utilities):
+def _(radiance_to_temperature, radiance_utilities):
     custom_band = (8.0, 14.0)
     custom_lut = radiance_utilities.build_rad2temp_lut(
         wavelength_bands=custom_band, temperature_band=(250, 350)
     )
     _measured = radiance_utilities.blackbody_spectral_radiance(*custom_band, temperature_k=300)
-    planck_invert.radiance_to_temperature(
-        _measured, wavelength_band=custom_band, rad2temp_lut=custom_lut
-    )
+    radiance_to_temperature(_measured, wavelength_band=custom_band, rad2temp_lut=custom_lut)
     return (custom_lut,)
 
 
@@ -263,9 +260,9 @@ def _(mo):
 
 
 @app.cell
-def _(band, custom_lut, planck_invert):
+def _(band, custom_lut, radiance_to_temperature):
     try:
-        planck_invert.radiance_to_temperature(40.0, wavelength_band=band, rad2temp_lut=custom_lut)
+        radiance_to_temperature(40.0, wavelength_band=band, rad2temp_lut=custom_lut)
     except ValueError as e:
         print("ValueError:", e)
 
