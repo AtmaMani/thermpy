@@ -27,6 +27,9 @@ def _(mo):
 
     ### [From radiance to temperature](radiance_to_temperature.html)
     How to invert Planck's law with `thermpy`: building a look up table for a sensor band, converting single values and whole images, and what happens to out-of-range values.
+
+    ### [Emissivity correction](emissivity_correction.html)
+    Real surfaces emit less than a blackbody, so radiance alone under-reports temperature. Correct a thermal image with an emissivity raster and compare the raw, emissivity and corrected rasters on an interactive map.
     """)
 
 
