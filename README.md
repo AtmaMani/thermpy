@@ -14,5 +14,12 @@ You can use this library `thermpy` to convert a list of radiance values to tempe
 You can run the marimo notebooks (similar to Jupyter notebooks) to see examples and test the library.
 
 ```bash
-uv run marimo edit notebooks/
+uv run --group docs marimo edit notebooks/
+```
+
+### Building notebooks to static HTML
+Running the export will execute the notebooks and save them as HTML. We store the output in `_site`, which get uploaded to GH pages via GH actions.
+
+```bash
+uv run --group docs python scripts/build_html.py _site
 ```

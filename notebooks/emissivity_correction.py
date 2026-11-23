@@ -10,9 +10,9 @@ def _(mo):
     # Emissivity correction
     ## From radiant temperature to kinetic temperature
 
-    Converting radiance to temperature with Planck's law (see [From radiance to temperature](radiance_to_temperature.html)) assumes the surface is a **blackbody**, one that emits the maximum possible radiance at its temperature. Real surfaces emit less. The ratio of what a surface emits to what a blackbody at the same temperature would emit is its **emissivity**, $\varepsilon$, a number between 0 and 1.
+    Converting radiance to temperature with Planck's law (see [From radiance to temperature](radiance_to_temperature.html)) assumes the surface is a **blackbody**, one that emits the maximum possible radiance at its temperature. However, real world materials emit less. The ratio of what a surface emits to what a blackbody at the same temperature would emit is its **emissivity**, $\varepsilon$, a number between 0 and 1.
 
-    Ignoring emissivity gives the **radiant temperature**, which is too low. To get the **kinetic temperature** of the surface, we divide the measured radiance by emissivity before inverting Planck's law:
+    When converting from **radiant** to **kinetic** temperature, ignoring **emissivity** results in temperature values that are too low. To get the real-world **kinetic temperature** of the surface, we divide the measured radiance by emissivity, to get a hypothetical blackbody radiance at that temperature, then invert using Planck's law to get the true kinetic temperature:
 
     $$L_{blackbody} = \frac{L_{measured}}{\varepsilon}$$
 
@@ -70,25 +70,33 @@ def _(emissivity, np):
     measured = np.array([6.0, 6.0, 6.0, 6.0])
     surface_emissivity = np.array([1.0, 0.95, 0.90, 0.0])
 
-    print("Scalar        :", emissivity.correct_radiance_for_emissivity(6.0, 0.95))
-    print("One emissivity:", emissivity.correct_radiance_for_emissivity(measured, 0.95))
     print(
-        "Per element   :",
-        emissivity.correct_radiance_for_emissivity(measured, surface_emissivity),
+        "Converting scalars:",
+        emissivity.correct_radiance_for_emissivity(radiance=6.0, emissivity=0.95),
+    )
+    print(
+        "Converting arrays using scalar emissivity:",
+        emissivity.correct_radiance_for_emissivity(radiance=measured, emissivity=0.95),
+    )
+    print(
+        "Converting arrays using emissivity array:",
+        emissivity.correct_radiance_for_emissivity(
+            radiance=measured, emissivity=surface_emissivity
+        ),
     )
 
 
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    A lower emissivity means the surface emitted less than a blackbody, so the radiance it would emit as a blackbody is higher, and so is the temperature. The last element has an invalid emissivity of 0, which gives NaN.
+    A lower emissivity means the surface emitted less than a blackbody, so the corrected radiance it would emit as a blackbody is higher, and so is the temperature. The last element in the example above has an invalid emissivity of 0, which gives NaN.
 
     ## The sample data
 
-    The sample comes from a 2011 airborne thermal survey used by the original `thermpy` project. It has two rasters:
+    The sample comes from a 2011 airborne thermal survey of the city of Cedar Falls. See https://arxiv.org/abs/2001.09191 for details. It has two rasters:
 
     - **`orthoLWIR2075.tif`**: the thermal image, as band-integrated radiance in $W/m^2/sr$.
-    - **`emissivity_2075.tif`**: an emissivity raster for the same area. It is derived from land cover classes and is on a coarser grid than the thermal image.
+    - **`emissivity_2075.tif`**: an emissivity raster for the same area. It is derived from land cover classes and is on a coarser spatial resolution than the thermal image.
 
     Both are in a geographic coordinate system (`EPSG:4326`). The radiance cells that hold no data in the source carry a large negative fill value, which falls outside the look up table and so becomes NaN.
 
@@ -103,6 +111,13 @@ def _(Path, mo):
     radiance_path = data_dir / "orthoLWIR2075.tif"
     emissivity_path = data_dir / "emissivity_2075.tif"
     return emissivity_path, radiance_path
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    The utility function `raster_utilities.read_raster_band_like()` allows the user to read raster files in the CRS (coordinate system) and spatial resolution of a different dataset. In the example below, since the emissivity raster (which is derived from a landcover raster) is of a different spatial resolution than the thermal image, we use this utility function to normalize it and match the raster image. This normalization allows downstream calculations such as emissivity correction.
+    """)
 
 
 @app.cell
@@ -128,7 +143,7 @@ def _(Resampling, emissivity_path, np, radiance_path, raster_utilities):
         "to",
         np.nanmax(emissivity_grid),
     )
-    return emissivity_grid, radiance
+    return (emissivity_grid,)
 
 
 @app.cell(hide_code=True)
@@ -136,14 +151,15 @@ def _(mo):
     mo.md(r"""
     ## Converting the image to temperature
 
-    The sensor band and temperature range decide the look up table used to invert Planck's law. We assume the thermal image was recorded in the `lwir2_l` band, $8 - 9.2\,\mu m$, and use a LUT from $230\,K$ to $330\,K$ so that the whole range of surface temperatures is covered.
+    The sensor band and temperature range decide the look up table used to invert Planck's law. Below, we know the thermal image was recorded in the `lwir2_l` band, $8 - 9.2\,\mu m$, and use a LUT from $230\,K$ to $330\,K$ so that the whole range of surface temperatures is covered.
 
-    `img_radiance_to_temperature()` reads a radiance raster, converts it and writes a GeoTIFF on the same grid and in the same spatial reference. We run it twice: once with no emissivity, which is the blackbody assumption, and once with the emissivity raster. The emissivity raster does not need to be on the same grid, `thermpy` resamples it.
+    The `radiance_to_tempearture.img_radiance_to_temperature()` reads a radiance raster, converts it and writes a GeoTIFF on the same grid and in the same spatial reference. We run it twice: once with no emissivity correction, and once with the emissivity correction applied. The emissivity raster does not need to be on the same grid, `thermpy` resamples it.
     """)
 
 
 @app.cell
 def _(
+    Path,
     constants,
     emissivity_path,
     img_radiance_to_temperature,
@@ -151,7 +167,6 @@ def _(
     radiance_utilities,
     raster_utilities,
     tempfile,
-    Path,
 ):
     band = constants.lwir2_l
     lut = radiance_utilities.build_rad2temp_lut(wavelength_bands=band, temperature_band=(230, 330))
@@ -201,7 +216,7 @@ def _(mo):
     """)
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(np):
     def colorize(values, colormap, vmin, vmax):
         """Map a 2D array to an RGBA image through a branca colormap. NaN cells are transparent."""
@@ -214,7 +229,7 @@ def _(np):
     return (colorize,)
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(
     array_bounds,
     bcm,
@@ -328,7 +343,7 @@ def _(corrected, go, np, raw, valid):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    ## Using it in your own code
+    ## How to use this
 
     ```python
     from thermpy import constants, radiance_utilities
@@ -346,7 +361,7 @@ def _(mo):
     )
     ```
 
-    The output has the same spatial reference, extent and cell size as the radiance raster. To work with arrays instead of files, use `radiance_to_temperature(radiance, band, lut, emissivity=...)` with a scalar, vector or raster.
+    The output has the same spatial reference, extent and cell size as the radiance raster. To work with arrays instead of files, use `radiance_to_temperature(radiance, band, lut, emissivity=...)` with a scalar, array or raster data read into a 2D array.
     """)
 
 
