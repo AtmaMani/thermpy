@@ -221,3 +221,7 @@ __marimo__/
 
 # Built static site
 _site/
+
+# Ecostress library
+ecospeclib*/
+old/
