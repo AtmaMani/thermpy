@@ -3,7 +3,7 @@ import math
 import numpy
 import pytest
 
-from thermpy.radiance_utilities import to_radiance, to_spectral_radiance
+from thermpy.radiance_utilities import to_band_radiance, to_radiance
 
 STEFAN_BOLTZMANN = 5.670374419e-8  # W/m^2/K^4
 
@@ -36,18 +36,18 @@ def test_blackbody_radiance_peak_follows_wien_displacement():
 
 def test_spectral_radiance_matches_stefan_boltzmann_over_wide_band():
     # 0.5-100 um covers about 99.5% of the total emission at 300 K
-    total = to_spectral_radiance(0.5, 100.0, 300.0)
+    total = to_band_radiance(0.5, 100.0, 300.0)
     expected = STEFAN_BOLTZMANN * 300.0**4 / math.pi
     assert total == pytest.approx(expected, rel=0.02)
 
 
 def test_spectral_radiance_over_narrow_band_approximates_width_times_radiance():
     l1, l2 = 10.0, 10.1
-    spectral = to_spectral_radiance(l1, l2, 300.0)
+    spectral = to_band_radiance(l1, l2, 300.0)
     midpoint_radiance = to_radiance((l1 + l2) / 2, 300.0)
     assert spectral == pytest.approx(midpoint_radiance * (l2 - l1), rel=5e-3)
 
 
 def test_spectral_radiance_rejects_inverted_band():
     with pytest.raises(AssertionError):
-        to_spectral_radiance(14.0, 8.0, 300.0)
+        to_band_radiance(14.0, 8.0, 300.0)

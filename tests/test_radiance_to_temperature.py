@@ -11,11 +11,11 @@ from thermpy.radiance_to_temperature import (
     to_temperature,
     to_temperature_raster,
 )
-from thermpy.radiance_utilities import build_rad2temp_lut, to_spectral_radiance
+from thermpy.radiance_utilities import TemperatureLUT, to_band_radiance
 
 
 def band_radiance(temperature_k: float, band=DEFAULT_LWIR_BAND) -> float:
-    return to_spectral_radiance(band[0], band[1], float(temperature_k))
+    return to_band_radiance(band[0], band[1], float(temperature_k))
 
 
 @pytest.mark.parametrize("temperature_k", [253.0, 260.0, 273.15, 288.5, 293.0])
@@ -81,29 +81,29 @@ def test_default_band_matches_explicit_band():
 
 
 def test_custom_lut_is_used_when_band_matches():
-    lut = build_rad2temp_lut(wavelength_bands=DEFAULT_LWIR_BAND, temperature_band=(280.0, 320.0))
+    lut = TemperatureLUT.build(wavelength_bands=DEFAULT_LWIR_BAND, temperature_range=(280.0, 320.0))
     result = to_temperature(
-        band_radiance(300.0), wavelength_band=DEFAULT_LWIR_BAND, rad2temp_lut=lut
+        band_radiance(300.0), wavelength_band=DEFAULT_LWIR_BAND, temperature_lut=lut
     )
     assert result == pytest.approx(300.0, abs=1e-9)
 
 
 def test_custom_lut_narrower_range_returns_nan_outside_it():
-    lut = build_rad2temp_lut(wavelength_bands=DEFAULT_LWIR_BAND, temperature_band=(280.0, 320.0))
+    lut = TemperatureLUT.build(wavelength_bands=DEFAULT_LWIR_BAND, temperature_range=(280.0, 320.0))
     result = to_temperature(
-        band_radiance(260.0), wavelength_band=DEFAULT_LWIR_BAND, rad2temp_lut=lut
+        band_radiance(260.0), wavelength_band=DEFAULT_LWIR_BAND, temperature_lut=lut
     )
     assert np.isnan(result)
 
 
 def test_lut_for_different_band_raises_value_error():
     other_band = (8.0, 14.0)
-    lut = build_rad2temp_lut(wavelength_bands=other_band)
+    lut = TemperatureLUT.build(wavelength_bands=other_band)
     with pytest.raises(ValueError, match="LUT was built for wavelength band"):
         to_temperature(
             band_radiance(275.0),
             wavelength_band=DEFAULT_LWIR_BAND,
-            rad2temp_lut=lut,
+            temperature_lut=lut,
         )
 
 
@@ -218,7 +218,7 @@ def test_img_unflagged_fill_values_become_nan(tmp_path):
 
 def test_img_uses_custom_band_and_lut(tmp_path):
     band = (8.0, 14.0)
-    lut = build_rad2temp_lut(band, (250.0, 350.0))
+    lut = TemperatureLUT.build(band, (250.0, 350.0))
     src, out = tmp_path / "rad.tif", tmp_path / "temp.tif"
     radiance = np.full((2, 2), band_radiance(320.0, band))
     write_radiance_raster(src, [radiance])
@@ -228,7 +228,7 @@ def test_img_uses_custom_band_and_lut(tmp_path):
 
 
 def test_img_lut_for_different_band_raises(tmp_path):
-    lut = build_rad2temp_lut((8.0, 14.0), (250.0, 350.0))
+    lut = TemperatureLUT.build((8.0, 14.0), (250.0, 350.0))
     src = tmp_path / "rad.tif"
     write_radiance_raster(src, [radiance_of(np.full((2, 2), 270.0))])
     with pytest.raises(ValueError, match="LUT was built"):

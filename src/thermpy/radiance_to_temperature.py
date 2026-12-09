@@ -12,8 +12,7 @@ from rasterio.enums import Resampling
 from thermpy.defaults import DEFAULT_LWIR_BAND, TEMPERATURE_BAND
 from thermpy.emissivity import correct_radiance
 from thermpy.radiance_utilities import (
-    Rad2TempLUT,
-    build_rad2temp_lut,
+    TemperatureLUT,
 )
 from thermpy.raster_utilities import (
     read_raster_band,
@@ -25,7 +24,7 @@ from thermpy.raster_utilities import (
 def to_temperature(
     radiance: float | np.ndarray,
     wavelength_band: tuple[float, float] = DEFAULT_LWIR_BAND,
-    rad2temp_lut: Rad2TempLUT | None = None,
+    temperature_lut: TemperatureLUT | None = None,
     emissivity: float | np.ndarray | None = None,
 ) -> float | np.ndarray:
     """
@@ -64,13 +63,13 @@ def to_temperature(
         have compatible shapes.
     """
     wavelength_band = (float(wavelength_band[0]), float(wavelength_band[1]))
-    if rad2temp_lut is None:
-        rad2temp_lut = build_rad2temp_lut(
-            wavelength_bands=wavelength_band, temperature_band=TEMPERATURE_BAND
+    if temperature_lut is None:
+        temperature_lut = TemperatureLUT.build(
+            wavelength_bands=wavelength_band, temperature_range=TEMPERATURE_BAND
         )
-    if tuple(rad2temp_lut.wavelength_band) != wavelength_band:
+    if tuple(temperature_lut.wavelength_band) != wavelength_band:
         raise ValueError(
-            f"LUT was built for wavelength band {rad2temp_lut.wavelength_band}, "
+            f"LUT was built for wavelength band {temperature_lut.wavelength_band}, "
             f"not {wavelength_band}"
         )
 
@@ -80,8 +79,8 @@ def to_temperature(
     # interpolate to find temperature using the look up table.
     return np.interp(
         x=radiance,  # measured radiance
-        xp=rad2temp_lut.radiance,  # Known x-coordinates
-        fp=rad2temp_lut.temperature,  # Known y-coordinates
+        xp=temperature_lut.radiance,  # Known x-coordinates
+        fp=temperature_lut.temperature,  # Known y-coordinates
         left=np.nan,  # return NaN if below
         right=np.nan,  # return NaN if above
     )
@@ -92,7 +91,7 @@ def to_temperature_raster(
     output_path: str | Path,
     band_index: int = 0,
     wavelength_band: tuple[float, float] = DEFAULT_LWIR_BAND,
-    rad2temp_lut: Rad2TempLUT | None = None,
+    rad2temp_lut: TemperatureLUT | None = None,
     emissivity_path: str | Path | None = None,
     emissivity_band_index: int = 0,
     emissivity_resampling: Resampling = Resampling.nearest,
@@ -150,7 +149,7 @@ def to_temperature_raster(
     temperature = to_temperature(
         band.data,
         wavelength_band=wavelength_band,
-        rad2temp_lut=rad2temp_lut,
+        temperature_lut=rad2temp_lut,
         emissivity=emissivity,
     )
     return write_raster_band(output_path, np.asarray(temperature), band.profile)

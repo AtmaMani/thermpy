@@ -38,7 +38,7 @@ def to_radiance(wavelength_l: float | numpy.ndarray, temperature_k: float) -> fl
 
 
 @functools.cache
-def to_spectral_radiance(wavelength_l1: float, wavelength_l2: float, temperature_k: float) -> float:
+def to_band_radiance(wavelength_l1: float, wavelength_l2: float, temperature_k: float) -> float:
     """
     Compute spectral radiance between two wavelengths (in micrometers) for a given temperature. This is the
     integral radiance emitted in the given wavelength range. This algorithm performs numerical integration using
@@ -60,34 +60,38 @@ def to_spectral_radiance(wavelength_l1: float, wavelength_l2: float, temperature
     return spectral_radiance
 
 
-class Rad2TempLUT(NamedTuple):
+class TemperatureLUT(NamedTuple):
+    """Radiance to Temperature Look Up Table (LUT)"""
+
     temperature: numpy.ndarray
     radiance: numpy.ndarray
     wavelength_band: tuple[float, float]
 
+    @staticmethod
+    @functools.cache
+    def build(
+        wavelength_bands: tuple[float, float] = DEFAULT_LWIR_BAND,
+        temperature_range: tuple[float, float] = TEMPERATURE_BAND,
+    ) -> TemperatureLUT:
+        """
+        Build a lookup table of blackbody spectral radiance vs temperature. You specify a
+        wavelength band and temperature range, typically to match a known sensor / camera and
+        temperature range of interest. The LUT can then be passed to Planck inversion functions.
 
-@functools.cache
-def build_rad2temp_lut(
-    wavelength_bands: tuple[float, float] = DEFAULT_LWIR_BAND,
-    temperature_band: tuple[float, float] = TEMPERATURE_BAND,
-) -> Rad2TempLUT:
-    """
-    Build a lookup table of blackbody spectral radiance vs temperature. You specify a
-    wavelength band and temperature range, typically to match a known sensor / camera and
-    temperature range of interest. The LUT can then be passed to Planck inversion functions.
+        Parameters:
+            wavelength_bands: tuple of start and end wavelengths in micrometers
+            temperature_range: tuple of min and max temperatures in Kelvin
+        Returns:
+            Rad2TempLUT with temperatures and radiances
+        """
+        lut_temperatures = numpy.arange(
+            temperature_range[0],
+            temperature_range[1] + TEMPERATURE_STEP,
+            TEMPERATURE_STEP,
+        )
+        lut_radiances = [to_band_radiance(*wavelength_bands, T) for T in lut_temperatures]
 
-    Parameters:
-        wavelength_bands: tuple of start and end wavelengths in micrometers
-        temperature_band: tuple of min and max temperatures in Kelvin
-    Returns:
-        Rad2TempLUT with temperatures and radiances
-    """
-    lut_temperatures = numpy.arange(
-        temperature_band[0], temperature_band[1] + TEMPERATURE_STEP, TEMPERATURE_STEP
-    )
-    lut_radiances = [to_spectral_radiance(*wavelength_bands, T) for T in lut_temperatures]
-
-    lut_radiances = numpy.asarray(lut_radiances)
-    lut_temperatures.setflags(write=False)
-    lut_radiances.setflags(write=False)
-    return Rad2TempLUT(lut_temperatures, lut_radiances, wavelength_bands)
+        lut_radiances = numpy.asarray(lut_radiances)
+        lut_temperatures.setflags(write=False)
+        lut_radiances.setflags(write=False)
+        return TemperatureLUT(lut_temperatures, lut_radiances, wavelength_bands)

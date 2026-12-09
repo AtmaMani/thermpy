@@ -12,6 +12,14 @@ You can use this library `thermpy` to convert a list of radiance values to tempe
 When converting radiance to kinetic temperature, a property of the material under study called "emissivity" comes into play. You can use
 the `emissivity` module of the `thermpy` library to compute that.
 
+## Development commands
+
+Run `make help` to list the available commands. 
+
+- Use `make lint` for Ruff, type checks,
+- Use `make test` for pytest. 
+- Use `make check_all` runs all pre-commit hooks
+- Use `make format` applies Ruff fixes and formatting.
 
 ## Running the notebooks
 You can run the marimo notebooks (similar to Jupyter notebooks) to see examples and test the library.
@@ -24,5 +32,7 @@ uv run --group docs marimo edit notebooks/
 Running the export will execute the notebooks and save them as HTML. We store the output in `_site`, which get uploaded to GH pages via GH actions.
 
 ```bash
-uv run --group docs python scripts/build_html.py _site
+make build_docs
 ```
+
+Use `make build_docs DOCS_DIR=path/to/output` to choose another output directory.
