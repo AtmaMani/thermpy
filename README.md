@@ -7,7 +7,10 @@ This repository has been unearthed from an earlier, archived repository hosted o
 ## What it does
 In thermal remote sensing, sensors such as infrared cameras don't capture temperature directly. Rather, they record radiance - or radiant temperature. This project helps convert radiant temperature to kinetic temperature - the physical temperature we feel when we touch and use in all practical cases. This project uses numerical methods and develops algorithms to perform Plank's law calculations.
 
-You can use this library `thermpy` to convert a list of radiance values to temperatures. You can also provide it a path to an image file and conver the entire image from radiance values to temperatures.
+You can use this library `thermpy` to convert a list of radiance values to temperatures. You can also provide it a path to an image file and convert the entire image from radiance values to temperatures.
+
+When converting radiance to kinetic temperature, a property of the material under study called "emissivity" comes into play. You can use
+the `emissivity` module of the `thermpy` library to compute that.
 
 
 ## Running the notebooks
