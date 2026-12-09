@@ -61,7 +61,7 @@ def _(mo):
     mo.md(r"""
     ## Correcting single values and arrays
 
-    `correct_radiance_for_emissivity()` works on a scalar, a vector, or a whole raster. Emissivity can be a single value or an array that broadcasts against the radiance. Values that are not a valid emissivity (NaN, $\le 0$ or $> 1$) give NaN instead of a misleading number.
+    `correct_radiance()` works on a scalar, a vector, or a whole raster. Emissivity can be a single value or an array that broadcasts against the radiance. Values that are not a valid emissivity (NaN, $\le 0$ or $> 1$) give NaN instead of a misleading number.
     """)
 
 
@@ -72,17 +72,15 @@ def _(emissivity, np):
 
     print(
         "Converting scalars:",
-        emissivity.correct_radiance_for_emissivity(radiance=6.0, emissivity=0.95),
+        emissivity.correct_radiance(radiance=6.0, emissivity=0.95),
     )
     print(
         "Converting arrays using scalar emissivity:",
-        emissivity.correct_radiance_for_emissivity(radiance=measured, emissivity=0.95),
+        emissivity.correct_radiance(radiance=measured, emissivity=0.95),
     )
     print(
         "Converting arrays using emissivity array:",
-        emissivity.correct_radiance_for_emissivity(
-            radiance=measured, emissivity=surface_emissivity
-        ),
+        emissivity.correct_radiance(radiance=measured, emissivity=surface_emissivity),
     )
 
 
@@ -153,7 +151,7 @@ def _(mo):
 
     The sensor band and temperature range decide the look up table used to invert Planck's law. Below, we know the thermal image was recorded in the `lwir2_l` band, $8 - 9.2\,\mu m$, and use a LUT from $230\,K$ to $330\,K$ so that the whole range of surface temperatures is covered.
 
-    The `radiance_to_tempearture.img_radiance_to_temperature()` reads a radiance raster, converts it and writes a GeoTIFF on the same grid and in the same spatial reference. We run it twice: once with no emissivity correction, and once with the emissivity correction applied. The emissivity raster does not need to be on the same grid, `thermpy` resamples it.
+    The `radiance_to_tempearture.to_temperature_raster()` reads a radiance raster, converts it and writes a GeoTIFF on the same grid and in the same spatial reference. We run it twice: once with no emissivity correction, and once with the emissivity correction applied. The emissivity raster does not need to be on the same grid, `thermpy` resamples it.
     """)
 
 
@@ -162,23 +160,25 @@ def _(
     Path,
     constants,
     emissivity_path,
-    img_radiance_to_temperature,
+    to_temperature_raster,
     radiance_path,
     radiance_utilities,
     raster_utilities,
     tempfile,
 ):
     band = constants.lwir2_l
-    lut = radiance_utilities.build_rad2temp_lut(wavelength_bands=band, temperature_band=(230, 330))
+    lut = radiance_utilities.TemperatureLUT.build(
+        wavelength_bands=band, temperature_range=(230, 330)
+    )
 
     output_dir = Path(tempfile.mkdtemp(prefix="thermpy_"))
-    raw_path = img_radiance_to_temperature(
+    raw_path = to_temperature_raster(
         radiance_path,
         output_dir / "temperature_raw.tif",
         wavelength_band=band,
         rad2temp_lut=lut,
     )
-    corrected_path = img_radiance_to_temperature(
+    corrected_path = to_temperature_raster(
         radiance_path,
         output_dir / "temperature_corrected.tif",
         wavelength_band=band,
@@ -347,12 +347,12 @@ def _(mo):
 
     ```python
     from thermpy import constants, radiance_utilities
-    from thermpy.radiance_to_temperature import img_radiance_to_temperature
+    from thermpy.radiance_to_temperature import to_temperature_raster
 
     band = constants.lwir2_l
     lut = radiance_utilities.build_rad2temp_lut(band, (230, 330))
 
-    img_radiance_to_temperature(
+    to_temperature_raster(
         "radiance.tif",
         "temperature.tif",
         wavelength_band=band,

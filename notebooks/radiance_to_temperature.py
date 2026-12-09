@@ -28,7 +28,7 @@ def _():
     from thermpy import constants, defaults, radiance_utilities
     from thermpy.radiance_to_temperature import to_temperature
 
-    return constants, defaults, mo, np, px, to_temperature, radiance_utilities
+    return constants, defaults, mo, np, px, radiance_utilities, to_temperature
 
 
 @app.cell(hide_code=True)
@@ -54,14 +54,14 @@ def _(mo):
     mo.md(r"""
     ## Step 1: Forward model, temperature to radiance
 
-    `blackbody_spectral_radiance()` integrates Planck's law over the band using the trapezoidal rule. Here is the radiance a blackbody at $293\,K$ (about $20\,°C$) emits in the default band:
+    `to_band_radiance()` integrates Planck's law over the band using the trapezoidal rule. Here is the radiance a blackbody at $293\,K$ (about $20\,°C$) emits in the default band:
     """)
 
 
 @app.cell
 def _(defaults, radiance_utilities):
     band = defaults.DEFAULT_LWIR_BAND
-    radiance_293 = radiance_utilities.blackbody_spectral_radiance(*band, temperature_k=293)
+    radiance_293 = radiance_utilities.to_band_radiance(*band, temperature_k=293)
     print(f"{radiance_293:.4f} W/m^2/sr")
     return band, radiance_293
 
@@ -71,13 +71,13 @@ def _(mo):
     mo.md(r"""
     ## Step 2: Inverse model, radiance to temperature
 
-    `radiance_to_temperature()` goes the other way. Feeding in the radiance we just computed should give us back $293\,K$.
+    `to_temperature()` goes the other way. Feeding in the radiance we just computed should give us back $293\,K$.
     """)
 
 
 @app.cell
-def _(band, radiance_293, radiance_to_temperature):
-    radiance_to_temperature(radiance_293, wavelength_band=band)
+def _(band, radiance_293, to_temperature):
+    to_temperature(radiance_293, wavelength_band=band)
 
 
 @app.cell(hide_code=True)
@@ -85,16 +85,16 @@ def _(mo):
     mo.md(r"""
     ## Building and reusing the look up table
 
-    If you don't pass a LUT, `radiance_to_temperature()` builds one for you. Building it is the expensive part, as it integrates Planck's law at every temperature step, so for repeated calls (for example, processing many images) build it once with `build_rad2temp_lut()` and pass it in. Results are also cached for identical arguments.
+    If you don't pass a radiance to temperature Look Up Table (LUT), `to_temperature()` builds one for you. Building it is the expensive part, as it integrates Planck's law at every temperature step, so for repeated calls (for example, processing many images) build it once with `TemperatureLUT.build()` and pass it in. Results are also cached for identical arguments.
 
-    The LUT is a `Rad2TempLUT` named tuple of temperature, radiance and the wavelength band it was built for.
+    The LUT is a `TemperatureLUT` named tuple of temperature, radiance and the wavelength band it was built for.
     """)
 
 
 @app.cell
 def _(band, defaults, radiance_utilities):
-    lut = radiance_utilities.build_rad2temp_lut(
-        wavelength_bands=band, temperature_band=defaults.TEMPERATURE_BAND
+    lut = radiance_utilities.TemperatureLUT.build(
+        wavelength_bands=band, temperature_range=defaults.TEMPERATURE_BAND
     )
     print("Wavelength band  :", lut.wavelength_band, "um")
     print("Number of entries:", len(lut.temperature))
@@ -132,22 +132,22 @@ def _(mo):
     mo.md(r"""
     ## Converting a array of radiance to temperatures
 
-    The `radiance_to_temperature()` conveniently converts both scalars and NumPy arrays. This means, you can pass scalars (individual measurements), 1D arrays (a list of measurements), 2D arrays (an image captured using thermal camera) and convert them to temperature outputs. The dimension of input is preserved.
+    The `to_temperature()` conveniently converts both scalars and NumPy arrays. This means, you can pass scalars (individual measurements), 1D arrays (a list of measurements), 2D arrays (an image captured using thermal camera) and convert them to temperature outputs. The dimension of input is preserved.
 
     Additionally, you can pass the LUT you built to avoid rebuilding it. In this conversion, building the LUT is the expensive part.
     """)
 
 
 @app.cell
-def _(band, lut, radiance_to_temperature):
+def _(band, lut, to_temperature):
     # convert a scalar radiance value to temperature
-    radiance_to_temperature(30.0, wavelength_band=band, rad2temp_lut=lut)
+    to_temperature(30.0, wavelength_band=band, temperature_lut=lut)
 
 
 @app.cell
-def _(band, lut, radiance_to_temperature):
+def _(band, lut, to_temperature):
     # convert an 1D array of radiance value to temperature
-    radiance_to_temperature([35.0, 38.0], wavelength_band=band, rad2temp_lut=lut)
+    to_temperature([35.0, 38.0], wavelength_band=band, temperature_lut=lut)
 
 
 @app.cell(hide_code=True)
@@ -168,19 +168,15 @@ def _(band, np, radiance_utilities):
 
     # For demo purposes, start with temperature, to generate radiance values
     _grid = np.linspace(true_temperature.min(), true_temperature.max(), 200)
-    _grid_rad = np.array(
-        [radiance_utilities.blackbody_spectral_radiance(*band, float(t)) for t in _grid]
-    )
+    _grid_rad = np.array([radiance_utilities.to_band_radiance(*band, float(t)) for t in _grid])
     radiance_image = np.interp(true_temperature, _grid, _grid_rad)
     print("Radiance image shape:", radiance_image.shape)
     return radiance_image, true_temperature
 
 
 @app.cell
-def _(band, lut, radiance_image, radiance_to_temperature):
-    temperature_image = radiance_to_temperature(
-        radiance_image, wavelength_band=band, rad2temp_lut=lut
-    )
+def _(band, lut, radiance_image, to_temperature):
+    temperature_image = to_temperature(radiance_image, wavelength_band=band, temperature_lut=lut)
     print("Temperature image shape:", temperature_image.shape)
     return (temperature_image,)
 
@@ -227,9 +223,9 @@ def _(mo):
 
 
 @app.cell
-def _(band, lut, radiance_to_temperature, radiance_utilities):
-    _warm = radiance_utilities.blackbody_spectral_radiance(*band, temperature_k=300)
-    radiance_to_temperature(_warm, wavelength_band=band, rad2temp_lut=lut)
+def _(band, lut, radiance_utilities, to_temperature):
+    _warm = radiance_utilities.to_band_radiance(*band, temperature_k=300)
+    to_temperature(_warm, wavelength_band=band, temperature_lut=lut)
 
 
 @app.cell(hide_code=True)
@@ -242,13 +238,13 @@ def _(mo):
 
 
 @app.cell
-def _(radiance_to_temperature, radiance_utilities):
+def _(radiance_utilities, to_temperature):
     custom_band = (8.0, 14.0)
-    custom_lut = radiance_utilities.build_rad2temp_lut(
-        wavelength_bands=custom_band, temperature_band=(250, 350)
+    custom_lut = radiance_utilities.TemperatureLUT.build(
+        wavelength_bands=custom_band, temperature_range=(250, 350)
     )
-    _measured = radiance_utilities.blackbody_spectral_radiance(*custom_band, temperature_k=300)
-    radiance_to_temperature(_measured, wavelength_band=custom_band, rad2temp_lut=custom_lut)
+    _measured = radiance_utilities.to_band_radiance(*custom_band, temperature_k=300)
+    to_temperature(_measured, wavelength_band=custom_band, temperature_lut=custom_lut)
     return (custom_lut,)
 
 
@@ -260,9 +256,9 @@ def _(mo):
 
 
 @app.cell
-def _(band, custom_lut, radiance_to_temperature):
+def _(band, custom_lut, to_temperature):
     try:
-        radiance_to_temperature(40.0, wavelength_band=band, rad2temp_lut=custom_lut)
+        to_temperature(40.0, wavelength_band=band, temperature_lut=custom_lut)
     except ValueError as e:
         print("ValueError:", e)
 

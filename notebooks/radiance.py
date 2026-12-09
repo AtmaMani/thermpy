@@ -35,28 +35,28 @@ def _(mo):
     The `radiance_utilities` module of the `thermpy` library provides functions to compute the radiance emitted by a blackbody at a given wavelenth & temperature pair.
 
     ### Instantaneous energy emitted
-    The `blackbody_radiance()` function computes the radiance emitted in any given wavelength by an object at given temperature. All functions use SI units, thus wavelengths are in micrometers and temperature in Kelvin, radiance in $W/m^2/\mu/sr$
+    The `to_radiance()` function computes the radiance emitted in any given wavelength by an object at given temperature. All functions use SI units, thus wavelengths are in micrometers and temperature in Kelvin, radiance in $W/m^2/\mu/sr$
     """)
 
 
 @app.cell
 def _(thermpy):
     # Radiance emitted in Near IR by an object at room temperature
-    thermpy.radiance_utilities.blackbody_radiance(wavelength_l=950, temperature_k=300)
+    thermpy.radiance_utilities.to_radiance(wavelength_l=950, temperature_k=300)
 
 
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
     ### Cumulative energy emitted
-    Physical objects seldem emit in a single wavelength. Instead, they emit in the entire spectrum of EMR (electromagnetic radiation). The `blackbody_radiance()` computes the radiance in a single desired wavelength. To obtain the cumulative energy emitted by the object in a broad (continuous) spectrum of wavelengths, we need to integrate over the range of the wavelengths. The `blackbody_spectral_radiance()` function performs this and returns the cumulative radiant energy in $W/m^2/sr$ emitted within the given lower and higher wavelength bands.
+    Physical objects seldem emit in a single wavelength. Instead, they emit in the entire spectrum of EMR (electromagnetic radiation). The `to_radiance()` computes the radiance in a single desired wavelength. To obtain the cumulative energy emitted by the object in a broad (continuous) spectrum of wavelengths, we need to integrate over the range of the wavelengths. The `to_band_radiance()` function performs this and returns the cumulative radiant energy in $W/m^2/sr$ emitted within the given lower and higher wavelength bands.
     """)
 
 
 @app.cell
 def _(thermpy):
     # Radiance emitted cumulatively within a given band of wavelengths
-    thermpy.radiance_utilities.blackbody_spectral_radiance(
+    thermpy.radiance_utilities.to_band_radiance(
         wavelength_l1=950, wavelength_l2=1200, temperature_k=300
     )
 
@@ -82,9 +82,7 @@ def _(np, pd, px, thermpy):
     for temp in temperature_steps:
         # exp() overflows to inf at very short wavelengths, giving a radiance of 0, which is correct
         with np.errstate(over="ignore"):
-            radiances = [
-                thermpy.radiance_utilities.blackbody_radiance(w, temp) for w in wavelengths
-            ]
+            radiances = [thermpy.radiance_utilities.to_radiance(w, temp) for w in wavelengths]
         # Create temporary rows for each wavelength-temperature pairing
         temp_df = pd.DataFrame(
             {
