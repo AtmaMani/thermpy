@@ -35,7 +35,7 @@ def _():
     from rasterio.warp import transform_bounds
 
     from thermpy import constants, emissivity, radiance_utilities, raster_utilities
-    from thermpy.radiance_to_temperature import img_radiance_to_temperature
+    from thermpy.radiance_to_temperature import to_temperature_raster
 
     return (
         Path,
@@ -46,7 +46,7 @@ def _():
         emissivity,
         folium,
         go,
-        img_radiance_to_temperature,
+        to_temperature_raster,
         mo,
         np,
         radiance_utilities,

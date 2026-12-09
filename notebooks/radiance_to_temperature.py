@@ -26,9 +26,9 @@ def _():
     import plotly.express as px
 
     from thermpy import constants, defaults, radiance_utilities
-    from thermpy.radiance_to_temperature import radiance_to_temperature
+    from thermpy.radiance_to_temperature import to_temperature
 
-    return constants, defaults, mo, np, px, radiance_to_temperature, radiance_utilities
+    return constants, defaults, mo, np, px, to_temperature, radiance_utilities
 
 
 @app.cell(hide_code=True)

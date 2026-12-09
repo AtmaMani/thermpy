@@ -10,7 +10,7 @@ import numpy as np
 from rasterio.enums import Resampling
 
 from thermpy.defaults import DEFAULT_LWIR_BAND, TEMPERATURE_BAND
-from thermpy.emissivity import correct_radiance_for_emissivity
+from thermpy.emissivity import correct_radiance
 from thermpy.radiance_utilities import (
     Rad2TempLUT,
     build_rad2temp_lut,
@@ -22,7 +22,7 @@ from thermpy.raster_utilities import (
 )
 
 
-def radiance_to_temperature(
+def to_temperature(
     radiance: float | np.ndarray,
     wavelength_band: tuple[float, float] = DEFAULT_LWIR_BAND,
     rad2temp_lut: Rad2TempLUT | None = None,
@@ -75,7 +75,7 @@ def radiance_to_temperature(
         )
 
     if emissivity is not None:
-        radiance = correct_radiance_for_emissivity(radiance, emissivity)
+        radiance = correct_radiance(radiance, emissivity)
 
     # interpolate to find temperature using the look up table.
     return np.interp(
@@ -87,7 +87,7 @@ def radiance_to_temperature(
     )
 
 
-def img_radiance_to_temperature(
+def to_temperature_raster(
     input_path: str | Path,
     output_path: str | Path,
     band_index: int = 0,
@@ -147,7 +147,7 @@ def img_radiance_to_temperature(
             raise ValueError(
                 f"Emissivity raster {emissivity_path} has no valid values within the extent of {input_path}"
             )
-    temperature = radiance_to_temperature(
+    temperature = to_temperature(
         band.data,
         wavelength_band=wavelength_band,
         rad2temp_lut=rad2temp_lut,
