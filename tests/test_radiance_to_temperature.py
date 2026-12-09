@@ -81,7 +81,9 @@ def test_default_band_matches_explicit_band():
 
 
 def test_custom_lut_is_used_when_band_matches():
-    lut = TemperatureLUT.build(wavelength_bands=DEFAULT_LWIR_BAND, temperature_range=(280.0, 320.0))
+    lut = TemperatureLUT.build(
+        wavelength_bands=DEFAULT_LWIR_BAND, temperature_range=(299.99, 300.01)
+    )
     result = to_temperature(
         band_radiance(300.0), wavelength_band=DEFAULT_LWIR_BAND, temperature_lut=lut
     )
@@ -89,7 +91,9 @@ def test_custom_lut_is_used_when_band_matches():
 
 
 def test_custom_lut_narrower_range_returns_nan_outside_it():
-    lut = TemperatureLUT.build(wavelength_bands=DEFAULT_LWIR_BAND, temperature_range=(280.0, 320.0))
+    lut = TemperatureLUT.build(
+        wavelength_bands=DEFAULT_LWIR_BAND, temperature_range=(299.99, 300.01)
+    )
     result = to_temperature(
         band_radiance(260.0), wavelength_band=DEFAULT_LWIR_BAND, temperature_lut=lut
     )
@@ -98,7 +102,7 @@ def test_custom_lut_narrower_range_returns_nan_outside_it():
 
 def test_lut_for_different_band_raises_value_error():
     other_band = (8.0, 14.0)
-    lut = TemperatureLUT.build(wavelength_bands=other_band)
+    lut = TemperatureLUT.build(wavelength_bands=other_band, temperature_range=(275.0, 275.01))
     with pytest.raises(ValueError, match="LUT was built for wavelength band"):
         to_temperature(
             band_radiance(275.0),
@@ -218,17 +222,17 @@ def test_img_unflagged_fill_values_become_nan(tmp_path):
 
 def test_img_uses_custom_band_and_lut(tmp_path):
     band = (8.0, 14.0)
-    lut = TemperatureLUT.build(band, (250.0, 350.0))
+    lut = TemperatureLUT.build(band, (275.0, 276.01))
     src, out = tmp_path / "rad.tif", tmp_path / "temp.tif"
-    radiance = np.full((2, 2), band_radiance(320.0, band))
+    radiance = np.full((2, 2), band_radiance(275.05, band))
     write_radiance_raster(src, [radiance])
     to_temperature_raster(src, out, wavelength_band=band, rad2temp_lut=lut)
     with rasterio.open(out) as dst:
-        np.testing.assert_allclose(dst.read(1), 320.0, atol=0.01)
+        np.testing.assert_allclose(dst.read(1), 275.05, atol=0.01)
 
 
 def test_img_lut_for_different_band_raises(tmp_path):
-    lut = TemperatureLUT.build((8.0, 14.0), (250.0, 350.0))
+    lut = TemperatureLUT.build((8.0, 14.0), (275.0, 275.01))
     src = tmp_path / "rad.tif"
     write_radiance_raster(src, [radiance_of(np.full((2, 2), 270.0))])
     with pytest.raises(ValueError, match="LUT was built"):
