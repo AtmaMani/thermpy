@@ -1,5 +1,11 @@
 # thermpy
-Thermal image processing tooling - radiance to temperature conversion. 
+Thermal image processing tooling - radiance to temperature conversion.
+
+## Installation
+
+```bash
+pip install thermpy
+```
 
 ## Some history
 This repository has been unearthed from an earlier, archived repository hosted on **Google Code** back in 2011. Google Code has since been shut down. Over the course of time, Python and the scientific Python ecosystem has evolved quite a bit. The syntax, libraries of this project relied on Python 2, which has since been entirely discontinued. Hence, this project has been rewritten to work with modern tools.
@@ -17,9 +23,34 @@ the `emissivity` module of the `thermpy` library to compute that.
 Run `make help` to list the available commands. 
 
 - Use `make lint` for Ruff, type checks,
-- Use `make test` for pytest. 
+- Use `make test` for pytest.
 - Use `make check_all` runs all pre-commit hooks
 - Use `make format` applies Ruff fixes and formatting.
+- Use `make build_dist` to build and validate the wheel and source distribution.
+
+## Releasing
+
+Packages are published by [`.github/workflows/publish.yml`](.github/workflows/publish.yml)
+using PyPI Trusted Publishing, so no API tokens are stored anywhere.
+
+| Trigger | Publishes to | Version uploaded |
+| --- | --- | --- |
+| Actions → *Publish package* → **Run workflow** | TestPyPI | `X.Y.Z.devN` |
+| GitHub Release marked **pre-release** | TestPyPI | `X.Y.Z.devN` |
+| GitHub Release (full) tagged `vX.Y.Z` | PyPI | `X.Y.Z` (must match `pyproject.toml`) |
+
+`N` is the workflow run number, so trial runs never collide. Every run executes the
+test suite first.
+
+To cut a real release:
+
+1. Update `version` in `pyproject.toml`.
+2. Run `make check_all`, `make test`, and `make build_dist`.
+3. Commit and merge the version change.
+4. Create and publish a GitHub Release tagged `v<version>`, for example `v0.1.0`.
+
+PyPI versions are immutable: a version can be uploaded only once, even if it is later
+deleted, so each release needs a new version.
 
 ## Running the notebooks
 You can run the marimo notebooks (similar to Jupyter notebooks) to see examples and test the library.

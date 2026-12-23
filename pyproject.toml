@@ -3,13 +3,29 @@ name = "thermpy"
 version = "0.1.0"
 description = "Python library for converting radiant temperatures to kinetic temperatures using Planck's laws."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Atma Mani", email = "atma.mani42@gmail.com" }]
 requires-python = ">=3.14"
+keywords = ["thermal", "radiance", "temperature", "remote-sensing"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: Image Processing",
+]
 dependencies = [
     "marimo>=0.25.2",
     "numpy>=2.5.4",
     "rasterio>=1.5.2",
 ]
+
+[project.urls]
+Homepage = "https://github.com/AtmaMani/thermpy"
+Source = "https://github.com/AtmaMani/thermpy"
+Issues = "https://github.com/AtmaMani/thermpy/issues"
 
 [project.scripts]
 thermpy = "thermpy:main"
