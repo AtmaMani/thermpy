@@ -1,7 +1,7 @@
 name: Publish package
 
 # Where each trigger publishes:
-#   GitHub Release (full release)  -> PyPI      version must equal the tag (v0.1.0 -> 0.1.0)
+#   GitHub Release (full release)  -> PyPI      version must equal the tag (vX.Y.Z -> X.Y.Z)
 #   GitHub Release (pre-release)   -> TestPyPI  version is stamped X.Y.Z.devN
 #   Manual "Run workflow" button   -> TestPyPI  version is stamped X.Y.Z.devN
 # N is the workflow run number, so trial runs never collide on TestPyPI.

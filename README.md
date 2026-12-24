@@ -42,12 +42,21 @@ using PyPI Trusted Publishing, so no API tokens are stored anywhere.
 `N` is the workflow run number, so trial runs never collide. Every run executes the
 test suite first.
 
-To cut a real release:
+The version lives only in `pyproject.toml` (and its mirror in `uv.lock`). Don't edit
+it by hand. To cut a real release:
 
-1. Update `version` in `pyproject.toml`.
-2. Run `make check_all`, `make test`, and `make build_dist`.
-3. Commit and merge the version change.
-4. Create and publish a GitHub Release tagged `v<version>`, for example `v0.1.0`.
+1. On an up-to-date `main` with a clean working tree, run `make check_all`, `make test`
+   and `make build_dist`.
+2. Run `make bump_patch` (bug fixes), `make bump_minor` (new features) or
+   `make bump_major` (breaking changes). This updates both files and commits the change.
+3. Push the commit: `git push`.
+4. Run `make release`. It creates a **draft** GitHub Release tagged `v<version>`,
+   with release notes generated from the commits since the last release.
+5. Review the draft on GitHub and click **Publish release**. That starts the upload to PyPI.
+
+`make release` refuses to run if the working tree is dirty, if `main` is not pushed,
+or if the tag already exists. The workflow then checks again that the tag matches the
+package version before it uploads anything.
 
 PyPI versions are immutable: a version can be uploaded only once, even if it is later
 deleted, so each release needs a new version.
